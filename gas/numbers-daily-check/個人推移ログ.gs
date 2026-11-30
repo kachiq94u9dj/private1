@@ -3,6 +3,7 @@
  *
  * 「シート1」にある担当者ごとの行（高橋(ま)〜石黒）を、毎日そのまま
  * 「個人推移ログ_4Q」タブに1人1行ずつ書き足します。
+ * タブはクォーターごとに分かれます（シート1のA列「2026-4Q」で判定。1Qになれば「個人推移ログ_1Q」）。
  *
  * - 既存のスクリプト（推移ログ / 推移ログ_4Q）には一切さわりません。
  *   このファイルを同じApps Scriptプロジェクトに「追加」するだけで動きます。
@@ -14,7 +15,7 @@
 
 // ===== 設定 =====
 const PL_SOURCE_SHEET = 'シート1';
-const PL_LOG_SHEET = '個人推移ログ_4Q';
+const PL_LOG_SHEET_PREFIX = '個人推移ログ_'; // 後ろにクォーター（4Q など）が付く
 
 // 記録する項目：[ログでの列名, シート1の見出し（改行・空白は無視して比較）, 表示形式]
 const PL_METRICS = [
@@ -56,10 +57,18 @@ function recordPersonalDailyLog() {
   const people = plReadPeople_(values);
   if (people.length === 0) throw new Error('シート1から担当者の行を読み取れませんでした');
 
+  // IMPORTRANGEの読み込み中やエラーの日は書き込まない（おかしな値を残さない）
+  const bad = people.filter(function (p) { return typeof p.metrics['新規リード'] !== 'number'; });
+  if (bad.length) {
+    Logger.log('⚠ 新規リードが数値でない担当がいるため、個人推移ログをスキップしました：' +
+      bad.map(function (p) { return p.name + '=' + p.metrics['新規リード']; }).join(' / '));
+    return;
+  }
+
   const tz = ss.getSpreadsheetTimeZone();
   const today = Utilities.formatDate(new Date(), tz, 'yyyy/MM/dd');
 
-  const log = plGetOrCreateLogSheet_(ss);
+  const log = plGetOrCreateLogSheet_(ss, plLogSheetName_(values));
   const header = plHeader_();
   const lastRow = log.getLastRow();
   const existing = lastRow > 1
@@ -99,6 +108,7 @@ function recordPersonalDailyLog() {
   log.getRange(start, 1, newRows.length, 1).setNumberFormat('@'); // 日付は文字のまま（先に設定）
   log.getRange(start, 1, newRows.length, header.length).setValues(newRows);
   plApplyFormats_(log, start, newRows.length);
+  Logger.log('個人推移ログ 追記完了: ' + today + '（' + log.getName() + '・' + newRows.length + '人）');
 }
 
 /** 毎日の自動実行を登録する（1回だけ手で実行）。時刻は下の atHour で変えられます。 */
@@ -173,10 +183,24 @@ function plDateKey_(v, tz) {
   return /^\d{4}\/\d{2}\/\d{2}$/.test(s) ? s : '';
 }
 
-function plGetOrCreateLogSheet_(ss) {
-  let sh = ss.getSheetByName(PL_LOG_SHEET);
+/** シート1の見出し行A列（例「2026-4Q」）からタブ名を決める。読めなければ今日の月から判定 */
+function plLogSheetName_(values) {
+  let q = null;
+  for (let r = 0; r < Math.min(values.length, 10); r++) {
+    if (plNorm_(values[r][1]) === '新規リード') {
+      const m = String(values[r][0]).match(/([1-4])\s*Q/i);
+      if (m) q = Number(m[1]);
+      break;
+    }
+  }
+  if (!q) q = Math.floor(new Date().getMonth() / 3) + 1;
+  return PL_LOG_SHEET_PREFIX + q + 'Q';
+}
+
+function plGetOrCreateLogSheet_(ss, name) {
+  let sh = ss.getSheetByName(name);
   if (sh) return sh;
-  sh = ss.insertSheet(PL_LOG_SHEET);
+  sh = ss.insertSheet(name);
   const header = plHeader_();
   sh.getRange(1, 1, 1, header.length).setValues([header])
     .setFontWeight('bold').setBackground('#f3f3f3').setWrap(true);
