@@ -62,7 +62,18 @@ export async function loadAll(): Promise<InstagramData> {
 
 export async function sendLoginLink(email: string, redirectTo: string): Promise<void> {
   const { error } = await getBrowserClient().auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(loginErrorMessage(error.message, error.status));
+}
+
+/** Supabase のログインエラーを、次に何をすればいいか分かる日本語にする。 */
+function loginErrorMessage(message: string, status?: number): string {
+  if (status === 429 || /rate limit/i.test(message)) {
+    return "ログインリンクを短時間に送りすぎました。すでに届いているメール（件名「Your sign-in link」）のうち一番新しいものを開いてください。届いていなければ、1時間ほど待ってからもう一度送ってください。";
+  }
+  if (/failed to fetch/i.test(message)) {
+    return "サーバーにつながりませんでした。データベースが一時停止している可能性があります。少し待ってからもう一度お試しください。";
+  }
+  return message;
 }
 
 export async function signOut(): Promise<void> {
