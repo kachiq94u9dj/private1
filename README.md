@@ -98,6 +98,9 @@ Instagram の友達を整理し、イベントごとに「誘った・返事・�
    `@ユーザー名` の一括コピー、プロフィールのリンク一覧、未払いの人へのリマインド文面を用意できます
    （DM の自動送信は Instagram の規約違反になるため行いません）
 
+5. **データを書き出す**（ヘッダー）: 名前・メモ・タグ・招待状況をまるごと JSON に、または友達一覧・招待リストを CSV に保存
+   （別のアプリや AI に渡す用。形式は [`docs/tomodachi-note-handoff.md`](docs/tomodachi-note-handoff.md) の「8-2」）
+
 ## セットアップ時の注意
 
 - テーブル定義は `supabase/migrations/` の SQL を日付順に適用します（Supabase の SQL Editor に貼って実行してもかまいません）
