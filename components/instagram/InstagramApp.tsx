@@ -16,6 +16,7 @@ import { useInstagram } from "@/lib/instagram/useInstagram";
 import EventFormPage from "./EventFormPage";
 import EventsView from "./EventsView";
 import FriendsView from "./FriendsView";
+import ExportModal from "./ExportModal";
 import ImportModal from "./ImportModal";
 import { Icon, errorMessage } from "./ui";
 
@@ -84,6 +85,7 @@ export default function InstagramApp() {
   const [tab, setTab] = useState<Tab>("friends");
   const [form, setForm] = useState<Form>(null);
   const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   // 画面をまたいで保つ状態（イベント作成 → 友達一覧で候補を選んだまま移る、など）
   const [friendFilter, setFriendFilter] = useState<FriendFilter>(EMPTY_FRIEND_FILTER);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -186,6 +188,9 @@ export default function InstagramApp() {
             <button type="button" className="tn-btn" onClick={() => setImporting(true)}>
               {Icon.refresh}
               Instagramから取り込み
+            </button>
+            <button type="button" className="tn-btn" onClick={() => setExporting(true)}>
+              データを書き出す
             </button>
             <button type="button" className="tn-btn-link" onClick={() => void signOut()} title={session.user.email}>
               ログアウト
@@ -298,6 +303,10 @@ export default function InstagramApp() {
             {Icon.close}
           </button>
         </div>
+      )}
+
+      {exporting && (
+        <ExportModal source={{ friends, tags, friendTags, events, attendees }} onClose={() => setExporting(false)} />
       )}
 
       {importing && (

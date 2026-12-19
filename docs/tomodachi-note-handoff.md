@@ -213,7 +213,7 @@ revoke all on public.ig_friends, public.ig_tags, public.ig_friend_tags,
 
 ### 5-1. 共通
 - ヘッダー: 黒い角丸アイコン（人2人）＋「ともだちノート」＋「Instagramの友達とイベントをまとめて管理」、
-  ログイン中のメールアドレス、ログアウト、「Instagramから取り込み」。
+  ログイン中のメールアドレス、ログアウト、「Instagramから取り込み」、「データを書き出す」（8-2）。
 - PC は上部タブ、スマホは画面下のタブで「友達 / イベント」を切り替える。
 - 読み込み中・保存失敗は画面上に日本語で表示（「データを読み込めませんでした: …」など）。
 
@@ -347,8 +347,60 @@ revoke all on public.ig_friends, public.ig_tags, public.ig_friend_tags,
   Supabase のダッシュボードで「Restore」を押せば数分で戻る（データは消えない）。
 - **無料プランのログインメールは1時間に数通まで。** 続けて押すと「email rate limit exceeded」。届いている一番新しいメールを使う。
   回数を増やすには、Supabase に自前のメール送信（SMTP）を設定する。
-- 今の本番データ（2026-12-19時点: 友達 2,379件、イベント 5件）を新しい環境に移す場合は、各テーブルを CSV で書き出して入れ直す。
-  `owner_id` は新しい環境のユーザー ID に置き換える必要がある。
+- 今の本番データ（2026-12-19時点: 友達 2,379件、イベント 5件）を新しい環境に移す場合は、下の「8-2. データの書き出し」で
+  書き出した JSON を使う（ID に頼らない形なので、どの環境にも入れられる）。
+
+### 8-2. データの書き出し（エクスポート）
+
+ヘッダーの「データを書き出す」から、手で整理したデータをファイルに保存できる（ブラウザ内で作るだけで、どこにも送信しない）。
+
+| ボタン | ファイル | 用途 |
+|---|---|---|
+| まるごと書き出す（JSON） | `tomodachi-note-backup-YYYY-MM-DD.json` | 別のアプリ・AI に渡す。全項目入り |
+| 友達一覧（CSV） | `tomodachi-note-friends-YYYY-MM-DD.csv` | Excel・スプレッドシートで見る（BOM 付き UTF-8） |
+| 招待リスト（CSV） | `tomodachi-note-invites-YYYY-MM-DD.csv` | イベントごとの誘った・返事・出席・支払い |
+
+JSON の形（`format: "tomodachi-note-backup"`, `version: 1`）:
+
+```jsonc
+{
+  "format": "tomodachi-note-backup",
+  "version": 1,
+  "exported_at": "2026-12-19T06:30:00.000Z",
+  "about": "（項目の意味の説明文）",
+  "counts": { "friends": 2379, "tags": 20, "events": 5, "attendees": 24 },
+  "tags": [ { "name": "フィリピン🇵🇭", "kind": "community", "color": "teal" } ],
+  "friends": [
+    {
+      "username": "example.user",          // 一意のキー
+      "display_name": "なな",
+      "note": "フィリピン大学の大学生",
+      "met_where": "", "last_met_on": null,
+      "communities": ["フィリピン🇵🇭"],       // tags[].name を指す
+      "attributes": [],
+      "is_follower": true, "is_following": true,
+      "followed_me_at": "2025-…Z", "i_followed_at": "2025-…Z",
+      "dm_count": 12, "last_dm_at": "2025-…Z"
+    }
+  ],
+  "events": [
+    {
+      "title": "飲み会", "event_date": "2026-11-21", "start_time": "20:00:00",
+      "location": "Bukit Bintang", "fee": 80, "currency": "RM", "capacity": 12,
+      "pay_method": "cash", "invite_message": "", "note": "",
+      "attendees": [
+        { "username": "example.user", "invited": true, "reply": "yes", "attended": false, "paid": false, "note": "" }
+      ]
+    }
+  ]
+}
+```
+
+新しい環境に入れる手順（作り直す側で実装する「取り込み」）:
+1. `tags` を `(kind, name)` で作る（既にあれば使う）
+2. `friends` を `username` で upsert し、`communities`・`attributes` の名前からタグを付ける
+3. `events` を作り、`attendees` を `username` → 友達の ID に置き換えて招待リストに入れる
+4. `owner_id` はログイン中のユーザーのものになる（RLS の既定値 `auth.uid()`）
 
 ---
 
@@ -366,6 +418,7 @@ revoke all on public.ig_friends, public.ig_tags, public.ig_friend_tags,
 - [ ] 未払いリマインドの文面がコピーできる
 - [ ] スマホ幅（390px）で下タブ・横スクロールのタグ・カード型の招待リストになる
 - [ ] 2,000人以上いても一覧がもたつかない
+- [ ] 「データを書き出す」で JSON・CSV が保存でき、JSON を取り込むと名前・メモ・タグ・招待状況がそろう
 
 ---
 
@@ -377,6 +430,7 @@ revoke all on public.ig_friends, public.ig_tags, public.ig_friend_tags,
 - 技術: Next.js 15（App Router）+ React 19 + TypeScript、Supabase（Postgres + Auth マジックリンク）、@zip.js/zip.js
 - 仕様書の「2. データベース」の SQL をそのまま使い、RLS で本人の行しか読み書きできないようにしてください
 - 「4. Instagram データの取り込み」はブラウザ内だけで解析し、DM 本文はどこにも送らないでください
+- 一緒に渡す tomodachi-note-backup-○○.json（今までのデータ）を取り込めるようにして、最初にそれを入れてください（形は「8-2」）
 - 画面・文言・計算のきまり・色は「5」「6」の通りにしてください（文言は日本語）
 - DM の自動送信や Instagram からの自動取得は作らないでください（規約違反）
 - できたら「9. 完成チェックリスト」を1つずつ確認して、結果を教えてください
